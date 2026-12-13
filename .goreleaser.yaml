@@ -9,3 +9,6 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+gitea_urls:
+  api: https://git.dou.bet/api/v1
+  download: https://git.dou.bet

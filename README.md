@@ -90,14 +90,29 @@ go test ./...
 
 The tests check how MKVToolNix output is parsed and which arguments are built. They don't need MKVToolNix installed.
 
-### Release builds (GoReleaser)
+### Releases (GoReleaser)
 
-`.goreleaser.yaml` builds Linux and Windows binaries for amd64 and arm64. It packs Linux builds as `.tar.gz` and Windows builds as `.zip`.
+`.goreleaser.yaml` builds Linux and Windows binaries for amd64 and arm64. It packs Linux builds as `.tar.gz` and Windows builds as `.zip`, writes `checksums.txt`, and publishes them as a release on <https://git.dou.bet>.
+
+**Automatic (normal way):** push a version tag. The Gitea Actions workflow in `.gitea/workflows/release.yaml` builds and publishes the release.
 
 ```sh
-goreleaser build --snapshot --clean     # local binaries in dist/, no tag needed
-goreleaser release --clean              # full release from the current git tag
+git tag v0.1.0
+git push origin v0.1.0
 ```
+
+This needs a repository secret named `RELEASE_TOKEN` holding a Gitea token with *write* access to repositories. Create the token under *Settings → Applications*, then add the secret under the repository's *Settings → Actions → Secrets*.
+
+**By hand, from your own machine:** put the same token in `~/.config/goreleaser/gitea_token` (or the `GITEA_TOKEN` environment variable), check out the tag, then run:
+
+```sh
+goreleaser release --clean              # publish a release from the checked-out tag
+goreleaser build --snapshot --clean     # just build into dist/, no tag or token needed
+```
+
+GoReleaser refuses to release from a working tree with uncommitted changes.
+
+**Version numbers:** you don't set them anywhere in the code. Go stamps the git tag into every binary it builds, and `mkvtn version` prints it. A build exactly on tag `v0.1.0` reports `v0.1.0`. Any other build reports a pseudo-version containing the commit date and hash, with `+dirty` if there were uncommitted changes.
 
 ## Commands
 
@@ -209,7 +224,7 @@ mkvtn extract movie.mkv 3 4 -d subs/    # -> subs/movie.track3.eng.srt, subs/mov
 
 ### `mkvtn version`
 
-Prints the detected `mkvmerge --version` line. Exits with `1` if MKVToolNix is missing or older than v88.
+Prints mkvtn's own version (the git tag it was built from), then the detected `mkvmerge --version` line. Exits with `1` if MKVToolNix is missing or older than v88.
 
 ### `mkvtn help`
 

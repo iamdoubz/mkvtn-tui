@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,6 +175,10 @@ func main() {
 
 	ver, err := checkVersion()
 	if cmd == "version" {
+		// Go stamps the git tag (or a dated pseudo-version with the commit, +dirty if modified).
+		if bi, ok := debug.ReadBuildInfo(); ok {
+			fmt.Println("mkvtn", bi.Main.Version)
+		}
 		fmt.Println(ver)
 		if err != nil {
 			die(err)
