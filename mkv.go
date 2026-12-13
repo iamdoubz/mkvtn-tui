@@ -22,11 +22,19 @@ type Track struct {
 	Type    string
 	Codec   string
 	CodecID string
+	Props   string // read-only summary: "1920x1080" or "48kHz 2ch"
 	Lang    string
 	Name    string
 	Default bool
 	Forced  bool
 	Keep    bool
+	HasTags bool
+}
+
+// Extra is a whole-file element that can only be kept or dropped.
+type Extra struct {
+	Count int // 0 = not in the file
+	Keep  bool
 }
 
 type Attachment struct {
@@ -45,6 +53,9 @@ type File struct {
 	Title       string
 	Tracks      []Track
 	Attachments []Attachment
+	Chapters    Extra // Count = chapter entries
+	GlobalTags  Extra // Count = tag entries
+	TrackTags   Extra // Count = tracks that have tags
 }
 
 // tool finds an MKVToolNix binary: $MKVTOOLNIX_DIR, then PATH, then the default Windows install dir.
@@ -146,6 +157,9 @@ func parseIdentify(path string, data []byte) (*File, error) {
 				Name     string `json:"track_name"`
 				Default  bool   `json:"default_track"`
 				Forced   bool   `json:"forced_track"`
+				Pixels   string `json:"pixel_dimensions"`
+				Hz       int    `json:"audio_sampling_frequency"`
+				Channels int    `json:"audio_channels"`
 			} `json:"properties"`
 		} `json:"tracks"`
 		Attachments []struct {
@@ -157,6 +171,15 @@ func parseIdentify(path string, data []byte) (*File, error) {
 				UID uint64 `json:"uid"`
 			} `json:"properties"`
 		} `json:"attachments"`
+		Chapters []struct {
+			N int `json:"num_entries"`
+		} `json:"chapters"`
+		GlobalTags []struct {
+			N int `json:"num_entries"`
+		} `json:"global_tags"`
+		TrackTags []struct {
+			TrackID int `json:"track_id"`
+		} `json:"track_tags"`
 	}
 	if err := json.Unmarshal(data, &j); err != nil {
 		return nil, fmt.Errorf("parse mkvmerge -J: %w", err)
@@ -173,15 +196,63 @@ func parseIdentify(path string, data []byte) (*File, error) {
 		if lang == "" {
 			lang = t.P.Lang
 		}
+		var props []string
+		if t.P.Pixels != "" {
+			props = append(props, t.P.Pixels)
+		}
+		if t.P.Hz > 0 {
+			props = append(props, strconv.FormatFloat(float64(t.P.Hz)/1000, 'f', -1, 64)+"kHz")
+		}
+		if t.P.Channels > 0 {
+			props = append(props, strconv.Itoa(t.P.Channels)+"ch")
+		}
 		f.Tracks = append(f.Tracks, Track{
 			ID: t.ID, Number: t.P.Number, Type: t.Type, Codec: t.Codec, CodecID: t.P.CodecID,
-			Lang: lang, Name: t.P.Name, Default: t.P.Default, Forced: t.P.Forced, Keep: true,
+			Props: strings.Join(props, " "),
+			Lang:  lang, Name: t.P.Name, Default: t.P.Default, Forced: t.P.Forced, Keep: true,
 		})
 	}
 	for _, a := range j.Attachments {
 		f.Attachments = append(f.Attachments, Attachment{ID: a.ID, UID: a.P.UID, Name: a.Name, MIME: a.MIME, Size: a.Size, Keep: true})
 	}
+	f.Chapters.Keep, f.GlobalTags.Keep, f.TrackTags.Keep = true, true, true
+	for _, c := range j.Chapters {
+		f.Chapters.Count += c.N
+	}
+	for _, g := range j.GlobalTags {
+		f.GlobalTags.Count += g.N
+	}
+	for _, tt := range j.TrackTags {
+		for i := range f.Tracks {
+			if f.Tracks[i].ID == tt.TrackID && !f.Tracks[i].HasTags {
+				f.Tracks[i].HasTags = true
+				f.TrackTags.Count++
+			}
+		}
+	}
 	return f, nil
+}
+
+func dropped(e Extra) bool { return e.Count > 0 && !e.Keep }
+
+type extraRow struct {
+	Label string
+	E     *Extra
+}
+
+// extras lists the chapters/tags present in f, in display order.
+func (f *File) extras() []extraRow {
+	var rows []extraRow
+	for _, r := range []extraRow{
+		{fmt.Sprintf("Chapters (%d entries)", f.Chapters.Count), &f.Chapters},
+		{fmt.Sprintf("Global tags (%d)", f.GlobalTags.Count), &f.GlobalTags},
+		{fmt.Sprintf("Track tags (%d tracks)", f.TrackTags.Count), &f.TrackTags},
+	} {
+		if r.E.Count > 0 {
+			rows = append(rows, r)
+		}
+	}
+	return rows
 }
 
 func b01(b bool) string {
@@ -236,10 +307,19 @@ func mergeArgs(f *File, out string) []string {
 	default:
 		args = append(args, "--attachments", strings.Join(att, ","))
 	}
+	if dropped(f.Chapters) {
+		args = append(args, "--no-chapters")
+	}
+	if dropped(f.GlobalTags) {
+		args = append(args, "--no-global-tags")
+	}
+	if dropped(f.TrackTags) {
+		args = append(args, "--no-track-tags")
+	}
 	return append(args, f.Path)
 }
 
-// propeditArgs edits f in place and deletes dropped attachments; only valid for Matroska with no dropped tracks.
+// propeditArgs edits f in place and removes dropped attachments, chapters and tags; only valid for Matroska with no dropped tracks.
 func propeditArgs(f *File) []string {
 	args := []string{f.Path, "--edit", "info"}
 	if f.Title == "" {
@@ -261,6 +341,20 @@ func propeditArgs(f *File) []string {
 	for _, a := range f.Attachments {
 		if !a.Keep {
 			args = append(args, "--delete-attachment", "="+strconv.FormatUint(a.UID, 10))
+		}
+	}
+	// An empty file name after --chapters / --tags SELECTOR: removes those elements.
+	if dropped(f.Chapters) {
+		args = append(args, "--chapters", "")
+	}
+	if dropped(f.GlobalTags) {
+		args = append(args, "--tags", "global:")
+	}
+	if dropped(f.TrackTags) {
+		for _, t := range f.Tracks {
+			if t.HasTags {
+				args = append(args, "--tags", "track:@"+strconv.Itoa(t.Number)+":")
+			}
 		}
 	}
 	return args

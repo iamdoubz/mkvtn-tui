@@ -165,8 +165,10 @@ func (m *model) updateInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *model) updateList(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	f := m.f
-	nt, rows := len(f.Tracks), len(f.Tracks)+len(f.Attachments)
-	var t *Track // nil when the cursor is on an attachment (or the file is empty)
+	ex := f.extras()
+	nt, ne := len(f.Tracks), len(ex)
+	rows := nt + ne + len(f.Attachments)
+	var t *Track // nil when the cursor is not on a track
 	if m.cur < nt {
 		t = &f.Tracks[m.cur]
 	}
@@ -180,10 +182,13 @@ func (m *model) updateList(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.cur = max(min(m.cur+1, rows-1), 0)
 	case "space":
-		if t != nil {
+		switch i := m.cur; {
+		case i < nt:
 			t.Keep = !t.Keep
-		} else if m.cur < rows {
-			f.Attachments[m.cur-nt].Keep = !f.Attachments[m.cur-nt].Keep
+		case i < nt+ne:
+			ex[i-nt].E.Keep = !ex[i-nt].E.Keep
+		case i < rows:
+			f.Attachments[i-nt-ne].Keep = !f.Attachments[i-nt-ne].Keep
 		}
 	case "a":
 		if len(f.Attachments) > 0 {
@@ -246,16 +251,23 @@ func (m *model) View() tea.View {
 	var b strings.Builder
 	if m.f != nil {
 		fmt.Fprintf(&b, "%s  [%s]\nTitle: %s\n\n", m.f.Path, m.f.Format, m.f.Title)
-		fmt.Fprintf(&b, "   KEEP ID  %-10s %-20s %-8s DEF FRC NAME\n", "TYPE", "CODEC", "LANG")
+		fmt.Fprintf(&b, "   KEEP ID  %-10s %-20s %-14s %-8s DEF FRC NAME\n", "TYPE", "CODEC", "PROPERTIES", "LANG")
 		for i, t := range m.f.Tracks {
-			fmt.Fprintf(&b, "%s [%s]  %-3d %-10s %-20.20s %-8s  %s   %s  %s\n",
-				cursor(i == m.cur), check(t.Keep, "x"), t.ID, t.Type, t.Codec, t.Lang, check(t.Default, "*"), check(t.Forced, "*"), t.Name)
+			fmt.Fprintf(&b, "%s [%s]  %-3d %-10s %-20.20s %-14s %-8s  %s   %s  %s\n",
+				cursor(i == m.cur), check(t.Keep, "x"), t.ID, t.Type, t.Codec, t.Props, t.Lang, check(t.Default, "*"), check(t.Forced, "*"), t.Name)
+		}
+		nt, ex := len(m.f.Tracks), m.f.extras()
+		if len(ex) > 0 {
+			b.WriteString("\n   KEEP CHAPTERS & TAGS\n")
+			for i, r := range ex {
+				fmt.Fprintf(&b, "%s [%s]  %s\n", cursor(nt+i == m.cur), check(r.E.Keep, "x"), r.Label)
+			}
 		}
 		if len(m.f.Attachments) > 0 {
 			fmt.Fprintf(&b, "\n   KEEP AID %-24s %-10s NAME\n", "MIME", "SIZE")
 			for i, a := range m.f.Attachments {
 				fmt.Fprintf(&b, "%s [%s]  %-3d %-24.24s %-10d %s\n",
-					cursor(len(m.f.Tracks)+i == m.cur), check(a.Keep, "x"), a.ID, a.MIME, a.Size, a.Name)
+					cursor(nt+len(ex)+i == m.cur), check(a.Keep, "x"), a.ID, a.MIME, a.Size, a.Name)
 			}
 		}
 		b.WriteString("\n")

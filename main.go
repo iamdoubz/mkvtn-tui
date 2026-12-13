@@ -28,6 +28,7 @@ Usage:
 Track opts (repeatable, ID=VALUE):
   --lang 1=eng   --name 1="Commentary"   --default 1=1   --forced 2=0   --title "Movie"
   --drop-att all | --drop-att 1,3   remove attachments (IDs from info)
+  --drop-chapters   --drop-global-tags   --drop-track-tags
 
 Set MKVTOOLNIX_DIR to use binaries from a specific directory.
 `
@@ -39,8 +40,9 @@ func (k *kv) String() string     { return strings.Join(*k, ",") }
 func (k *kv) Set(s string) error { *k = append(*k, s); return nil }
 
 type trackOpts struct {
-	lang, name, def, forced kv
-	title, dropAtt          *string
+	lang, name, def, forced  kv
+	title, dropAtt           *string
+	dropChap, dropGT, dropTT *bool
 }
 
 func addTrackOpts(fs *flag.FlagSet) *trackOpts {
@@ -51,6 +53,9 @@ func addTrackOpts(fs *flag.FlagSet) *trackOpts {
 	fs.Var(&o.forced, "forced", "ID=0|1")
 	o.title = fs.String("title", "\x00", "segment title")
 	o.dropAtt = fs.String("drop-att", "", "attachment IDs to remove, or all")
+	o.dropChap = fs.Bool("drop-chapters", false, "remove chapters")
+	o.dropGT = fs.Bool("drop-global-tags", false, "remove global tags")
+	o.dropTT = fs.Bool("drop-track-tags", false, "remove track tags")
 	return o
 }
 
@@ -93,6 +98,9 @@ func (o *trackOpts) apply(f *File) error {
 	if err := dropAttachments(f, *o.dropAtt); err != nil {
 		return err
 	}
+	f.Chapters.Keep = f.Chapters.Keep && !*o.dropChap
+	f.GlobalTags.Keep = f.GlobalTags.Keep && !*o.dropGT
+	f.TrackTags.Keep = f.TrackTags.Keep && !*o.dropTT
 	set := func(list kv, fn func(*Track, string) error) error {
 		for _, s := range list {
 			id, val, ok := strings.Cut(s, "=")
@@ -224,9 +232,15 @@ func main() {
 			die(err)
 		}
 		fmt.Printf("%s  [%s]  title: %q\n", f.Path, f.Format, f.Title)
-		fmt.Printf("%-3s %-10s %-22s %-8s %-4s %-4s %s\n", "ID", "TYPE", "CODEC", "LANG", "DEF", "FRC", "NAME")
+		fmt.Printf("%-3s %-10s %-22s %-14s %-8s %-4s %-4s %s\n", "ID", "TYPE", "CODEC", "PROPERTIES", "LANG", "DEF", "FRC", "NAME")
 		for _, t := range f.Tracks {
-			fmt.Printf("%-3d %-10s %-22s %-8s %-4s %-4s %s\n", t.ID, t.Type, t.Codec, t.Lang, yn(t.Default), yn(t.Forced), t.Name)
+			fmt.Printf("%-3d %-10s %-22s %-14s %-8s %-4s %-4s %s\n", t.ID, t.Type, t.Codec, t.Props, t.Lang, yn(t.Default), yn(t.Forced), t.Name)
+		}
+		if ex := f.extras(); len(ex) > 0 {
+			fmt.Println()
+			for _, r := range ex {
+				fmt.Println(r.Label)
+			}
 		}
 		if len(f.Attachments) > 0 {
 			fmt.Printf("\n%-3s %-24s %-10s %s\n", "AID", "MIME", "SIZE", "NAME")
