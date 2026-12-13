@@ -17,6 +17,80 @@
 
 Every command checks `mkvmerge --version` first and refuses to run with anything older than v88.
 
+## Installing a release
+
+Ready-made binaries for Linux and Windows (x86-64 and ARM64) are on the [releases page](https://git.dou.bet/iamdoubz/mkvtn-tui/releases). You don't need Go to use them, only MKVToolNix (see [Requirements](#requirements)).
+
+Each release has one archive per platform, plus a checksum file:
+
+| Platform | File |
+|---|---|
+| Linux x86-64 | `mkvtn-tui_<version>_linux_amd64.tar.gz` |
+| Linux ARM64 | `mkvtn-tui_<version>_linux_arm64.tar.gz` |
+| Windows x86-64 | `mkvtn-tui_<version>_windows_amd64.zip` |
+| Windows ARM64 | `mkvtn-tui_<version>_windows_arm64.zip` |
+| All | `mkvtn-tui_<version>_checksums.txt` (SHA-256) |
+
+Each archive contains the `mkvtn` binary (`mkvtn.exe` on Windows), `README.md` and `LICENSE`. The binary is self-contained: there's nothing else to install.
+
+The commands below always fetch the latest release. To update later, run them again: they replace the old binary.
+
+### Linux
+
+```sh
+URL=$(curl -sLo /dev/null -w '%{url_effective}' https://git.dou.bet/iamdoubz/mkvtn-tui/releases/latest)
+VERSION=${URL##*/v}
+case $(uname -m) in x86_64) ARCH=amd64 ;; aarch64|arm64) ARCH=arm64 ;; esac
+BASE=https://git.dou.bet/iamdoubz/mkvtn-tui/releases/download/v$VERSION
+FILE=mkvtn-tui_${VERSION}_linux_${ARCH}.tar.gz
+
+cd "$(mktemp -d)"
+curl -fsSLO "$BASE/$FILE"
+curl -fsSLO "$BASE/mkvtn-tui_${VERSION}_checksums.txt"
+sha256sum --ignore-missing -c "mkvtn-tui_${VERSION}_checksums.txt"   # must print "OK"
+tar -xzf "$FILE" mkvtn
+sudo install -m 755 mkvtn /usr/local/bin/mkvtn
+mkvtn version
+```
+
+To install without `sudo`, use `install -m 755 mkvtn ~/.local/bin/mkvtn` instead. Make sure `~/.local/bin` is on your `PATH`.
+
+**Uninstall:** `sudo rm /usr/local/bin/mkvtn`
+
+### Windows (PowerShell)
+
+This installs to `%LOCALAPPDATA%\Programs\mkvtn` and adds that folder to your user `PATH`. It doesn't need administrator rights.
+
+```powershell
+$ProgressPreference = 'SilentlyContinue'
+$repo = "https://git.dou.bet/iamdoubz/mkvtn-tui"
+$v = (Invoke-RestMethod "https://git.dou.bet/api/v1/repos/iamdoubz/mkvtn-tui/releases/latest").tag_name.TrimStart('v')
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$zip = "mkvtn-tui_${v}_windows_$arch.zip"
+
+Set-Location (New-Item -ItemType Directory "$env:TEMP\mkvtn-install" -Force)
+Invoke-WebRequest "$repo/releases/download/v$v/$zip" -OutFile $zip -UseBasicParsing
+Invoke-WebRequest "$repo/releases/download/v$v/mkvtn-tui_${v}_checksums.txt" -OutFile checksums.txt -UseBasicParsing
+$want = ((Select-String -Path checksums.txt -SimpleMatch $zip).Line -split '\s+')[0]
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $want) { throw "Checksum mismatch: do not use $zip" }
+
+$dest = "$env:LOCALAPPDATA\Programs\mkvtn"
+Expand-Archive $zip $dest -Force
+$path = [Environment]::GetEnvironmentVariable('Path', 'User')
+if ($path -notlike "*$dest*") { [Environment]::SetEnvironmentVariable('Path', "$path;$dest", 'User') }
+& "$dest\mkvtn.exe" version
+```
+
+Open a new terminal afterwards so it picks up the new `PATH`; then `mkvtn` works from anywhere.
+
+**Uninstall:** delete `%LOCALAPPDATA%\Programs\mkvtn` and remove it from your user `PATH` (*Settings → System → About → Advanced system settings → Environment Variables*).
+
+### Manual download
+
+On the [releases page](https://git.dou.bet/iamdoubz/mkvtn-tui/releases), download the archive for your platform and unpack it. Put `mkvtn` or `mkvtn.exe` in any folder on your `PATH`.
+
+To verify the download, compare its SHA-256 hash with the matching line in the checksums file. On Linux, use `sha256sum FILE`; in PowerShell, `Get-FileHash FILE`.
+
 ## Compiling
 
 ### Get the source
