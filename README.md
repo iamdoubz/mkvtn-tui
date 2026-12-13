@@ -2,6 +2,8 @@
 
 `mkvtn` is a headless CLI and TUI for MKVToolNix v88 and newer. It runs `mkvmerge`, `mkvpropedit` and `mkvextract` directly, so you don't need `mkvtoolnix-gui`. It builds to a single static binary for Linux and Windows, and the TUI works over SSH.
 
+![clidj tui](docs/imgs/tui.png)
+
 ## Requirements
 
 - **MKVToolNix v88 or newer**, the command-line tools only.
