@@ -193,8 +193,8 @@ GoReleaser refuses to release from a working tree with uncommitted changes.
 ```
 mkvtn [tui] [FILE]
 mkvtn info [--json] FILE
-mkvtn edit FILE [track opts] [--drop-att all|IDS]
-mkvtn remux FILE -o OUT [--drop IDS] [track opts] [--drop-att all|IDS] [-f]
+mkvtn edit FILE [track opts] [drop opts]
+mkvtn remux FILE -o OUT [--drop IDS] [track opts] [drop opts] [-f]
 mkvtn extract FILE ID... [-d DIR] [-f]
 mkvtn version
 mkvtn help
@@ -209,7 +209,7 @@ mkvtn help
 
 ### Track options
 
-`edit` and `remux` accept these options. All except `--title` and `--drop-att` can be repeated, and each takes `ID=VALUE`.
+`edit` and `remux` accept these options. `--lang`, `--name`, `--default` and `--forced` take `ID=VALUE` and can be repeated. The others each appear once; the four `--drop-...` options are called "drop options" below.
 
 | Option | Effect | Example |
 |---|---|---|
@@ -219,6 +219,9 @@ mkvtn help
 | `--forced ID=0\|1` | Set or clear the "forced display" flag. | `--forced 3=1` |
 | `--title TITLE` | Set the file (segment) title. `--title ""` removes it. | `--title "Movie (2024)"` |
 | `--drop-att all\|IDS` | Remove all attachments, or a comma-separated list. | `--drop-att all`, `--drop-att 1,3` |
+| `--drop-chapters` | Remove all chapters. | |
+| `--drop-global-tags` | Remove the global (file-level) tags. | |
+| `--drop-track-tags` | Remove the tags of every track. | |
 
 ### `mkvtn` / `mkvtn tui [FILE]`
 
@@ -227,7 +230,7 @@ Opens the interactive TUI. If you give no file, it asks for a path. `mkvtn movie
 | Key | Action |
 |---|---|
 | `↑`/`↓` or `k`/`j` | Move between tracks and attachments |
-| `space` | Keep or drop the track or attachment under the cursor |
+| `space` | Keep or drop the item under the cursor: a track, chapters, global tags, track tags or an attachment |
 | `a` | Toggle all attachments |
 | `d` / `f` | Toggle the default / forced flag |
 | `l` / `n` | Edit the language / name |
@@ -243,7 +246,7 @@ Edits stay in memory until you save (`s`) or remux (`r`).
 
 ### `mkvtn info [--json] FILE`
 
-Prints the container format, the title, a track table (ID, type, codec, language, default, forced, name) and an attachment table (ID, MIME type, size, name). Works on any file mkvmerge can read, not just MKV.
+Prints the container format, the title, a track table (ID, type, codec, properties, language, default, forced, name; properties is the resolution for video, e.g. `1920x1080`, and the sample rate and channels for audio, e.g. `48kHz 6ch`) a line for each of chapters, global tags and track tags that the file has (e.g. `Chapters (12 entries)`), and an attachment table (ID, MIME type, size, name). Works on any file mkvmerge can read, not just MKV.
 
 - `--json` prints the raw `mkvmerge -J` output instead, for use in scripts.
 
@@ -258,7 +261,7 @@ Changes the file's header in place with `mkvpropedit`. It finishes almost instan
 
 - Matroska files only; use `remux` for anything else.
 - Can't remove tracks; use `remux` for that.
-- Can remove attachments with `--drop-att`.
+- Can remove attachments, chapters and tags with the drop options.
 
 ```sh
 mkvtn edit movie.mkv --lang 1=eng --name 1=Stereo --default 2=0 --forced 3=1
@@ -274,7 +277,7 @@ Writes a new file with `mkvmerge`, with a progress display. The input can be any
 |---|---|
 | `-o OUT` | Output file. Required. Can't be the input file. |
 | `--drop IDS` | Comma-separated track IDs to leave out |
-| `--drop-att all\|IDS` | Attachments to leave out |
+| drop options | `--drop-att`, `--drop-chapters`, `--drop-global-tags`, `--drop-track-tags`, as above |
 | `-f` | Overwrite `OUT` if it already exists |
 | track options | As in the table above, applied to the kept tracks |
 
