@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/imgs/mkvtn.png" alt="A radio turntable spinning with eq bands bouncing up and down to the rhythm of the beat">
+</p>
+
 # mkvtn-tui
 
 `mkvtn` is a headless CLI and TUI for MKVToolNix v88 and newer. It runs `mkvmerge`, `mkvpropedit` and `mkvextract` directly, so you don't need `mkvtoolnix-gui`. It builds to a single static binary for Linux and Windows, and the TUI works over SSH.
